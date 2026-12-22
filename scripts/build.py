@@ -17,7 +17,7 @@ FORKS = {"armbian/imager": "SuperKali/armbian-imager"}  # GitHub does not count 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets"
 SRC = OUT / "src"
-FULL, CARD = 828, 411  # one grid: five boards, two cards or nine tools in a row
+FULL, CARD, THIRD = 828, 411, 273  # one grid: five boards, two or three cards, or nine tools in a row
 FONT = "Manrope,'Segoe UI',-apple-system,BlinkMacSystemFont,Ubuntu,'Noto Sans',Helvetica,Arial,sans-serif"
 
 THEMES = {
@@ -121,8 +121,8 @@ def load():
             break
         cursor = s["pageInfo"]["endCursor"]
     return dict(
-        days=days, prs=prs, langs=langs,
-        commits=sum(n for n, _ in public.values()), repos=len(public),
+        prs=prs, langs=langs,
+        commits=sum(n for n, _ in public.values()), total=sum(days.values()), since=min(d for d in days if days[d])[:4],
         stars=sum(n["stargazerCount"] for n in u["repositories"]["nodes"]),
         merged=count("issues", f"author:{LOGIN}+is:pr+is:merged+is:public"),
         reviews=count("issues", f"reviewed-by:{LOGIN}+-author:{LOGIN}+is:pr+is:public"),
@@ -205,18 +205,13 @@ def width(s, size):
     return sum(WIDTHS[ord(c) - 32] for c in s) * size / 1000
 
 
-def day(d, year=False):
-    d = dt.date.fromisoformat(d)
-    return f"{d.day} {d.strftime('%b')}" + (f" {d.year}" if year else "")
-
-
 # pictures
 
 def header(t, mode, phone=False):
     # photo: hand-drawn copper traces lit from behind, CC0, commons.wikimedia.org/wiki/File:Technics_RS-M270x_hand-drawn_PCB_pattern.jpg
-    W, H = (360, 226) if phone else (FULL, 214)
-    x, y, size, line = (24, 56, 38, 17) if phone else (36, 107, 46, 19)
-    px, py, pw, ph = (0, 90, W, H - 90) if phone else (330, 0, W - 330, H)
+    W, H = (360, 200) if phone else (FULL, 182)
+    x, y, size, line = (24, 54, 38, 17) if phone else (36, 91, 46, 19)
+    px, py, pw, ph = (0, 84, W, H - 84) if phone else (330, 0, W - 330, H)
     end = 'x2="0" y2="1"' if phone else 'x2="1" y2="0"'
     defs = (f'<clipPath id="c"><rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="11.5"/></clipPath>'
             f'<linearGradient id="f" x1="0" y1="0" {end}><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".14" stop-color="#fff" stop-opacity=".07"/><stop offset=".36" stop-color="#fff" stop-opacity=".45"/><stop offset=".66" stop-color="#fff"/></linearGradient>'
@@ -238,18 +233,18 @@ def link(t, icon, label, color):
 
 
 def heading(t, label):
-    w = round(width(label, 21) * 1.05) + 8
-    return svg(w, 28, label, text(w / 2, 21, label, 21, t["ink"], 800, "middle"))
+    w = round(width(label, 20) * 1.05) + 8
+    return svg(w, 24, label, text(w / 2, 18, label, 20, t["ink"], 800, "middle"))
 
 
 def board(t, slug, name, soc, phone=False):
-    W, H, photo = (151, 142, 72) if phone else (162, 148, 78)
-    b = frame(W, H - 6, t) + glow(W / 2, 50, 72, 46, VENDORS[soc.split()[0]], t) + picture(SRC / "boards" / f"{slug}.webp", 14, 12, W - 28, photo)
-    b += text(W / 2, photo + 34, name, 12.5, t["ink"], 700, "middle")
+    W, H, photo = 151 if phone else 162, 132, 72
+    b = frame(W, H - 6, t) + glow(W / 2, 45, 72, 44, VENDORS[soc.split()[0]], t) + picture(SRC / "boards" / f"{slug}.webp", W / 2 - 61.5, 9, 123, photo)
+    b += text(W / 2, photo + 27, name, 12.5, t["ink"], 700, "middle")
     shared = slug in SHARED
-    b += text(W / 2 - 8 * shared, photo + 51, soc, 11, t["mute"], 500, "middle")
+    b += text(W / 2 - 8 * shared, photo + 43, soc, 11, t["mute"], 500, "middle")
     if shared:
-        b += logo("oc-people", W / 2 - 8 + width(soc, 11) * .47 + 4, photo + 41, 12, t["blue"])
+        b += logo("oc-people", W / 2 - 8 + width(soc, 11) * .47 + 4, photo + 33, 12, t["blue"])
     return svg(W, H, f"{name}, {soc}" + ", co-maintained" * shared, b)
 
 
@@ -260,107 +255,79 @@ def note(t):
 
 
 def patch(t, title, line, n, merged):
-    W, H = CARD, 70
+    W, H = CARD, 62
     icon, color, state = ("oc-git-merge", "purple", "mainline") if merged else ("oc-git-commit", "yellow", "linux-next")
     state = f"{n} in {state}"
     pill = width(state, 11.5) + 18
-    b = frame(W, H - 6, t) + f'<circle cx="34" cy="32" r="15" fill="{t[color]}" fill-opacity=".15"/>' + logo(icon, 26, 24, 16, t[color]) + text(61, 27, title, 15, t["ink"], 700) + text(61, 47, line, 13, t["mute"])
-    b += f'<rect x="{W - 20 - pill:.1f}" y="21" width="{pill:.1f}" height="22" rx="11" fill="{t[color]}" fill-opacity=".15"/>'
-    b += text(f"{W - 20 - pill / 2:.1f}", 36, state, 11.5, t[color], 700, "middle")
+    b = frame(W, H - 6, t) + f'<circle cx="34" cy="28" r="14" fill="{t[color]}" fill-opacity=".15"/>' + logo(icon, 26, 20, 16, t[color]) + text(61, 24, title, 15, t["ink"], 700) + text(61, 43, line, 13, t["mute"])
+    b += f'<rect x="{W - 20 - pill:.1f}" y="17" width="{pill:.1f}" height="22" rx="11" fill="{t[color]}" fill-opacity=".15"/>'
+    b += text(f"{W - 20 - pill / 2:.1f}", 32, state, 11.5, t[color], 700, "middle")
     return svg(W, H, f"{title}: {line}, {state}", b)
 
 
 def tool(t, icon, label, dark, light, mode):
-    W, H = 88, 82
+    W, H = 88, 72
     fill = dark if mode == "dark" else light
-    b = frame(W, H - 4, t) + glow(W / 2, 31, 34, 28, fill or "#2f8fc0", t) + logo(icon, W / 2 - 15, 16, 30, fill)
-    return svg(W, H, label, b + text(W / 2, 65, label, 11.5, t["mute"], 500, "middle"))
+    b = frame(W, H - 6, t) + glow(W / 2, 26, 34, 25, fill or "#2f8fc0", t) + logo(icon, W / 2 - 14, 11, 28, fill)
+    return svg(W, H, label, b + text(W / 2, 56, label, 11.5, t["mute"], 500, "middle"))
 
 
 def project(t, icon, name, line, value, unit, glyph, color):
-    W, H = CARD, 80
-    b = frame(W, H - 6, t) + picture(SRC / f"{icon}.webp", 20, 16, 42)
-    b += text(78, 32, name, 15, t["title"], 700) + text(78, 52, line, 13, t["mute"])
+    W, H = CARD, 70
+    b = frame(W, H - 6, t) + picture(SRC / f"{icon}.webp", 18, 12, 40)
+    b += text(74, 28, name, 15, t["title"], 700) + text(74, 47, line, 13, t["mute"])
     label = f"{value} {unit}"
-    b += text(W - 20, 32, label, 13, t["ink"], 700, "end")
+    b += text(W - 20, 28, label, 13, t["ink"], 700, "end")
     if glyph:
-        b += logo(glyph, W - 20 - width(label, 13) - 21, 20, 15, color)
+        b += logo(glyph, W - 20 - width(label, 13) - 21, 16, 15, color)
     return svg(W, H, f"{name}: {line}, {label}", b)
 
 
 def stats(t, d):
-    W, H = CARD, 196
-    rows = [("git-commit", "Commits in the last year", d["commits"], "blue"), ("git-merge", "Pull requests merged", d["merged"], "purple"),
-            ("code-review", "Pull requests reviewed", d["reviews"], "green"), ("repo", "Repositories in the last year", d["repos"], "orange"),
-            ("star", "Stars on my repositories", d["stars"], "yellow"), ("cpu", "Patches in mainline Linux", d["kernel"], "red")]
-    b = frame(W, H - 6, t) + text(20, 33, "GitHub stats", 15, t["title"], 700)
+    W, H = THIRD, 188
+    rows = [("git-commit", "Commits, last 12 months", d["commits"], "blue"), ("git-merge", "Pull requests merged", d["merged"], "purple"),
+            ("code-review", "Pull requests reviewed", d["reviews"], "green"), ("cpu", "Patches in mainline Linux", d["kernel"], "red"),
+            ("flame", f"Contributions since {d['since']}", d["total"], "orange"), ("star", "Stars on my repositories", d["stars"], "yellow")]
+    b = frame(W, H - 6, t) + text(18, 29, "GitHub stats", 15, t["title"], 700)
     for i, (icon, label, value, color) in enumerate(rows):
-        y = 60 + i * 23
-        b += logo("oc-" + icon, 20, y - 12, 15, t[color]) + text(44, y, label, 13.5, t["ink"]) + text(W - 20, y, f"{value:,}", 13.5, t["ink"], 800, "end")
+        y = 55 + i * 22
+        b += logo("oc-" + icon, 18, y - 12, 15, t[color]) + text(41, y, label, 12.5, t["ink"]) + text(W - 18, y, f"{value:,}", 13, t["ink"], 800, "end")
     return svg(W, H, "GitHub stats: " + ", ".join(f"{r[1]} {r[2]}" for r in rows), b)
 
 
-def streak(t, days):
-    W, H = CARD, 196
-    today = dt.date.today().isoformat()
-    line = sorted(d for d in days if d <= today)
-    runs, run = [], []
-    for d in line:
-        if days[d]:
-            run.append(d)
-        elif d != today and run:
-            runs.append(run)
-            run = []
-    best = max(runs + [run], key=len)
-    peak = max(line, key=lambda d: days[d])
-    first = next(d for d in line if days[d])
-    total = sum(days[d] for d in line)
-    cx, cy, r = W / 2, 94, 33
-    b = frame(W, H - 6, t) + text(20, 33, "Contributions", 15, t["title"], 700)
-    b += f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{t["track"]}" stroke-width="6"/>'
-    b += f'<circle class="ring" cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{t["orange"]}" stroke-width="6" stroke-linecap="round" stroke-dasharray="{2 * math.pi * r:.1f} 400" transform="rotate(-90 {cx} {cy})"/>'
-    b += f'<circle cx="{cx}" cy="{cy - r}" r="13" fill="{t["card"]}"/>' + logo("oc-flame", cx - 10, cy - r - 11, 20, t["orange"])
-    b += text(cx, cy + 9, len(best), 25, t["ink"], 800, "middle") + text(cx, 151, "Days in a row", 13, t["orange"], 700, "middle") + text(cx, 170, f"until {day(best[-1], True)}", 12, t["mute"], 500, "middle")
-    for x, value, label, note in ((74, f"{total:,}", "Total", f"since {day(first, True)[-4:]}"), (W - 74, days[peak], "Best day", f"on {day(peak, True)}")):
-        b += text(x, cy + 9, value, 25, t["ink"], 800, "middle") + text(x, 151, label, 13, t["ink"], 700, "middle") + text(x, 170, note, 12, t["mute"], 500, "middle")
-    b += "".join(f'<path d="M{x}.5 62V172" stroke="{t["border"]}"/>' for x in (138, 272))
-    css = ".ring{animation:rg 1.4s cubic-bezier(.19,1,.22,1) backwards}@keyframes rg{from{stroke-dasharray:0 400}}"
-    return svg(W, H, f"{total} contributions, longest streak {len(best)} days, best day {days[peak]} contributions", b, css)
-
-
 def languages(t, langs):
-    W, H = CARD, 196
+    W, H = THIRD, 188
     rows = sorted(((n, c, col) for n, (c, col) in langs.items()), key=lambda r: -r[1])
     rows = rows[:5] + ([("Other", sum(r[1] for r in rows[5:]), t["mute"])] if rows[5:] else [])
-    total, cx, cy, r, at = sum(x[1] for x in rows), W - 98, 104, 50, 0.0
+    total, cx, cy, r, at = sum(x[1] for x in rows), W - 58, 107, 33, 0.0
     full = 2 * math.pi * r
-    b = frame(W, H - 6, t) + text(20, 33, "Languages by commits", 15, t["title"], 700)
+    b = frame(W, H - 6, t) + text(18, 29, "Languages by commits", 15, t["title"], 700)
     for i, (name, n, color) in enumerate(rows):
-        part, y = n / total, 62 + i * 22
-        b += f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{color}" stroke-width="18" stroke-dasharray="{max(1, full * part - 1.5):.2f} {full:.2f}" stroke-dashoffset="{-full * at:.2f}" transform="rotate(-90 {cx} {cy})"/>'
-        b += f'<circle cx="26" cy="{y - 4.5}" r="6" fill="{color}"/>' + text(42, y, name, 13.5, t["ink"]) + text(212, y, f"{100 * part:.1f}%", 13.5, t["mute"], 500, "end")
+        part, y = n / total, 55 + i * 22
+        b += f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{color}" stroke-width="14" stroke-dasharray="{max(1, full * part - 1.5):.2f} {full:.2f}" stroke-dashoffset="{-full * at:.2f}" transform="rotate(-90 {cx} {cy})"/>'
+        b += f'<circle cx="24" cy="{y - 4.5}" r="5" fill="{color}"/>' + text(37, y, name, 12.5, t["ink"]) + text(154, y, f"{100 * part:.0f}%", 12.5, t["mute"], 500, "end")
         at += part
     return svg(W, H, "Languages by commits: " + ", ".join(f"{n} {100 * c / total:.0f}%" for n, c, _ in rows), b)
 
 
 def quarters(t, prs):
-    W, H = CARD, 196
+    W, H = THIRD, 188
     now = dt.date.today()
     keys = [(y, q) for y in range(SINCE, now.year + 1) for q in range(1, 5) if (y, q) <= (now.year, (now.month + 2) // 3)][-12:]
     val = {k: 0 for k in keys}
     for d in prs:
         k = (int(d[:4]), (int(d[5:7]) + 2) // 3)
         val[k] = val.get(k, 0) + 1
-    top, base, room, step = max(val[k] for k in keys) or 1, 158, 86, (W - 40) / len(keys)
-    b = frame(W, H - 6, t) + text(20, 33, "Merged pull requests by quarter", 15, t["title"], 700) + f'<path d="M20 {base}.5H{W - 20}" stroke="{t["border"]}"/>'
+    top, base, room, step = max(val[k] for k in keys) or 1, 150, 84, (W - 36) / len(keys)
+    b = frame(W, H - 6, t) + text(18, 29, "Merged PRs by quarter", 15, t["title"], 700) + f'<path d="M18 {base}.5H{W - 18}" stroke="{t["border"]}"/>'
     for i, k in enumerate(keys):
-        h, x, w = room * val[k] / top, 20 + i * step + 3, step - 6
+        h, x, w = room * val[k] / top, 18 + i * step + 2.5, step - 5
         if h:
             r = min(4, h)
             b += f'<path class="b" style="animation-delay:{i * .05:.2f}s" d="M{x:.1f} {base}V{base - h + r:.1f}q0 {-r:.1f} {r:.1f} {-r:.1f}H{x + w - r:.1f}q{r:.1f} 0 {r:.1f} {r:.1f}V{base}Z" fill="url(#p)"/>'
-        b += text(f"{x + w / 2:.1f}", f"{base - h - 6:.1f}", val[k], 12, t["ink"], 700, "middle")
+        b += text(f"{x + w / 2:.1f}", f"{base - h - 6:.1f}", val[k], 11, t["ink"], 700, "middle")
         if k[1] == 1:
-            b += text(f"{x:.1f}", base + 18, k[0], 12, t["mute"])
+            b += text(f"{x:.1f}", base + 18, k[0], 11.5, t["mute"])
     css = ".b{transform-origin:bottom;transform-box:fill-box;animation:gr .9s cubic-bezier(.19,1,.22,1) backwards}@keyframes gr{from{transform:scaleY(0)}}"
     defs = f'<linearGradient id="p" gradientUnits="userSpaceOnUse" x1="0" y1="{base - room}" x2="0" y2="{base}"><stop offset="0" stop-color="{t["purple"]}"/><stop offset="1" stop-color="{t["purple"]}" stop-opacity=".55"/></linearGradient>'
     return svg(W, H, "Merged pull requests by quarter", b, css, defs)
@@ -390,7 +357,6 @@ def main():
         save(f"project-mirror-{mode}", project(t, "armbian-mirror", "Armbian mirror, Italy", "I run the server and its network", p["mirror"], "TB of traffic", None, None))
         save(f"project-net-tools-{mode}", project(t, "net-tools", "NetworkTools", "Ping, DNS, whois, port and TLS checks", 8, "tools", None, None))
         save(f"stats-{mode}", stats(t, d))
-        save(f"streak-{mode}", streak(t, d["days"]))
         save(f"languages-{mode}", languages(t, d["langs"]))
         save(f"quarters-{mode}", quarters(t, d["prs"]))
 
